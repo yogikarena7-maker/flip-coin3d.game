@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#05060b">
+    <title>AUREUS — 3D Studio Coin Flip</title>
+    <meta name="description" content="An interactive 3D WebGL coin flip experience with physically-based metallic rendering, ballistic physics, and procedural acoustics.">
+
+    <!-- Editorial Typography: Playfair Display, Outfit, JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Outfit:wght@400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
+
+    <!-- ES Module Import Map for Three.js r170 & GSAP -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+            "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.12.5/index.js"
+        }
+    }
+    </script>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Full-Bleed WebGL 3D Studio Stage -->
+    <canvas id="webgl-canvas" aria-label="Interactive 3D Coin Stage"></canvas>
+
+    <!-- Subtle Atmospheric Film Grain & Vignette -->
+    <div class="stage-vignette" aria-hidden="true"></div>
+    <div class="stage-grain" aria-hidden="true"></div>
+
+    <!-- Floating Editorial HUD -->
+    <div class="hud-shell">
+        <!-- Top Header Bar -->
+        <header class="hud-topbar hud-fade">
+            <div class="brand-lockup">
+                <span class="brand-dot" aria-hidden="true"></span>
+                <span class="brand-name">AUREUS</span>
+                <span class="brand-meta">3D STUDIO // 01</span>
+            </div>
+
+            <div class="topbar-controls">
+                <!-- Metal Finish Switcher -->
+                <div class="segmented-pill finish-pill" role="group" aria-label="Coin finish">
+                    <button type="button" class="seg-btn is-active" data-finish="sovereign" aria-pressed="true" title="24K Gold">
+                        <span class="swatch swatch-gold" aria-hidden="true"></span>
+                        <span class="seg-label">Gold</span>
+                    </button>
+                    <button type="button" class="seg-btn" data-finish="platinum" aria-pressed="false" title="Platinum">
+                        <span class="swatch swatch-platinum" aria-hidden="true"></span>
+                        <span class="seg-label">Plat.</span>
+                    </button>
+                    <button type="button" class="seg-btn" data-finish="obsidian" aria-pressed="false" title="Obsidian Rose">
+                        <span class="swatch swatch-obsidian" aria-hidden="true"></span>
+                        <span class="seg-label">Rose</span>
+                    </button>
+                </div>
+
+                <!-- Sound Toggle -->
+                <button type="button" id="mute-btn" class="icon-btn" aria-label="Toggle sound" aria-pressed="false" title="Mute (M)">
+                    <svg id="mute-icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                    </svg>
+                    <svg id="mute-icon-off" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <line x1="23" y1="9" x2="17" y2="15"></line>
+                        <line x1="17" y1="9" x2="23" y2="15"></line>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Upper-Center Result Readout -->
+        <div id="result-banner" class="result-banner hud-fade" aria-live="polite">
+            <h1 id="result-label" class="result-label">COIN FLIP</h1>
+            <p id="result-sub" class="result-sub">BALLISTIC PHYSICS • DRAG TO INSPECT</p>
+        </div>
+
+        <!-- Bottom Floating Glass Dock -->
+        <footer class="hud-dock hud-fade">
+            <div class="glass-dock">
+                <!-- Telemetry & Score Strip -->
+                <div class="stats-grid">
+                    <!-- Heads Stat -->
+                    <div class="stat-cell stat-heads">
+                        <div class="stat-head">
+                            <span class="stat-tag"><i class="dot-cyan"></i>HEADS</span>
+                            <span id="heads-pct" class="stat-pct">—</span>
+                        </div>
+                        <div class="stat-num" id="heads-count">0</div>
+                        <div class="stat-track">
+                            <div id="heads-bar" class="stat-fill fill-cyan" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Center Points & Streak -->
+                    <div class="stat-cell stat-center">
+                        <span class="stat-tag">POINTS</span>
+                        <div class="points-row">
+                            <span id="points-value" class="points-num">1,000</span>
+                        </div>
+                        <div class="center-meta">
+                            <span id="streak-value" class="streak-pill" data-side="none">NO STREAK</span>
+                            <span id="total-flips" class="total-pill">0 FLIPS</span>
+                        </div>
+                    </div>
+
+                    <!-- Tails Stat -->
+                    <div class="stat-cell stat-tails">
+                        <div class="stat-head">
+                            <span class="stat-pct" id="tails-pct">—</span>
+                            <span class="stat-tag">TAILS<i class="dot-purple"></i></span>
+                        </div>
+                        <div class="stat-num" id="tails-count">0</div>
+                        <div class="stat-track">
+                            <div id="tails-bar" class="stat-fill fill-purple" style="width: 0%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recent History Trail -->
+                <div class="history-bar">
+                    <span class="history-label">RECENT</span>
+                    <div id="history-trail" class="history-trail"></div>
+                </div>
+
+                <!-- Controls Row -->
+                <div class="controls-row">
+                    <!-- Optional Prediction / Call Selector -->
+                    <div class="segmented-pill call-selector" role="group" aria-label="Call outcome">
+                        <button type="button" class="seg-btn is-active" data-call="free" aria-pressed="true">Free Flip</button>
+                        <button type="button" class="seg-btn" data-call="heads" aria-pressed="false">Call Heads</button>
+                        <button type="button" class="seg-btn" data-call="tails" aria-pressed="false">Call Tails</button>
+                    </div>
+
+                    <div class="action-buttons">
+                        <button type="button" id="flip-btn" class="flip-cta">
+                            <span class="flip-cta-glow" aria-hidden="true"></span>
+                            <span class="flip-cta-inner">
+                                <svg class="cta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                                    <path d="M3 3v5h5"></path>
+                                    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+                                    <path d="M16 16h5v5"></path>
+                                </svg>
+                                <span>Flip Coin</span>
+                                <kbd class="kbd-chip">Space</kbd>
+                            </span>
+                        </button>
+
+                        <button type="button" id="reset-btn" class="reset-cta" title="Reset Stats & Points (R)">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="3 6 5 6 21 6"></polyline>
+                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                            </svg>
+                            <span>Reset</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script type="module" src="js/app.js"></script>
+</body>
+</html>

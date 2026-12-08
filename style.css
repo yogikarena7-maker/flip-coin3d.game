@@ -1,0 +1,940 @@
+/* ============================================================
+   AUREUS — 3D Studio Coin Flip
+   Full Mobile-First Responsive HUD
+   ============================================================ */
+
+:root {
+    --bg-obsidian: #05060b;
+    --glass-bg: rgba(10, 12, 20, 0.72);
+    --glass-border: rgba(255, 255, 255, 0.09);
+    --glass-highlight: rgba(255, 255, 255, 0.16);
+    --text-primary: #f8fafc;
+    --text-muted: rgba(248, 250, 252, 0.52);
+    --text-dim: rgba(248, 250, 252, 0.32);
+    --cyan: #22d3ee;
+    --purple: #c084fc;
+    --gold: #f6cf65;
+    --font-sans: 'Outfit', system-ui, -apple-system, sans-serif;
+    --font-serif: 'Playfair Display', Georgia, serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    /* safe-area insets for iPhone notch / home bar */
+    --sat: env(safe-area-inset-top, 0px);
+    --sar: env(safe-area-inset-right, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+    --sal: env(safe-area-inset-left, 0px);
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html {
+    height: 100%;
+    /* prevent pull-to-refresh and double-tap zoom on mobile */
+    overscroll-behavior: none;
+}
+
+body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-obsidian);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    /* prevent iOS elastic bounce */
+    position: fixed;
+    overscroll-behavior: none;
+}
+
+.hidden {
+    display: none !important;
+}
+
+/* ---------- Full-Bleed WebGL Canvas ---------- */
+#webgl-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: grab;
+    /* none so Three.js PointerEvents handle everything natively */
+    touch-action: none;
+    z-index: 1;
+}
+
+#webgl-canvas:active {
+    cursor: grabbing;
+}
+
+/* ---------- Atmospheric Overlays ---------- */
+.stage-vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+    background: radial-gradient(
+        circle at 50% 44%,
+        transparent 28%,
+        rgba(5, 6, 11, 0.42) 72%,
+        rgba(5, 6, 11, 0.85) 100%
+    );
+}
+
+.stage-grain {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 3;
+    opacity: 0.028;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------- HUD Layout Shell ---------- */
+.hud-shell {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    /* safe-area aware padding */
+    padding-top: calc(0.75rem + var(--sat));
+    padding-right: calc(0.75rem + var(--sar));
+    padding-bottom: calc(0.65rem + var(--sab));
+    padding-left: calc(0.75rem + var(--sal));
+}
+
+/* ---------- Top Header Bar ---------- */
+.hud-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    /* don't let header grow too tall on small screens */
+    max-height: 54px;
+}
+
+.brand-lockup {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.42rem 0.75rem;
+    border-radius: 999px;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    flex-shrink: 0;
+    /* prevent text overflow on tiny screens */
+    min-width: 0;
+    overflow: hidden;
+}
+
+.brand-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--gold);
+    box-shadow: 0 0 10px rgba(246, 207, 101, 0.85);
+    flex-shrink: 0;
+}
+
+/* Inline text instead of nested div for compactness */
+.brand-name {
+    font-family: var(--font-serif);
+    font-weight: 800;
+    font-size: clamp(0.78rem, 2.6vw, 0.95rem);
+    letter-spacing: 0.14em;
+    color: var(--text-primary);
+    white-space: nowrap;
+}
+
+.brand-meta {
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+    color: var(--text-dim);
+    white-space: nowrap;
+}
+
+.topbar-controls {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-shrink: 0;
+}
+
+/* ---------- Segmented Pills ---------- */
+.segmented-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.22rem;
+    gap: 0.15rem;
+    border-radius: 999px;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+}
+
+.seg-btn {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+    font-size: clamp(0.64rem, 1.8vw, 0.72rem);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    padding: 0.34rem 0.6rem;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    transition: color 0.22s ease, background 0.22s ease, border-color 0.22s ease;
+    white-space: nowrap;
+    /* generous tap target on mobile */
+    min-height: 32px;
+}
+
+.seg-btn:hover {
+    color: var(--text-primary);
+}
+
+.seg-btn.is-active {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: var(--glass-highlight);
+    color: var(--text-primary);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.swatch-gold {
+    background: linear-gradient(135deg, #ffe89e, #b87d14);
+    box-shadow: 0 0 7px rgba(246, 207, 101, 0.5);
+}
+
+.swatch-platinum {
+    background: linear-gradient(135deg, #ffffff, #8b99ab);
+    box-shadow: 0 0 7px rgba(203, 213, 225, 0.45);
+}
+
+.swatch-obsidian {
+    background: linear-gradient(135deg, #f3b299, #1b1c24);
+    box-shadow: 0 0 7px rgba(226, 149, 120, 0.45);
+}
+
+.icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    color: var(--text-muted);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.22s ease;
+    flex-shrink: 0;
+    /* generous tap target */
+    min-width: 44px;
+    min-height: 44px;
+}
+
+.icon-btn:hover {
+    color: var(--text-primary);
+    border-color: var(--glass-highlight);
+}
+
+.icon-btn svg {
+    width: 15px;
+    height: 15px;
+    pointer-events: none;
+}
+
+/* ---------- Upper-Center Result Banner ---------- */
+.result-banner {
+    position: absolute;
+    /* sits just below the header */
+    top: calc(var(--sat) + clamp(3.5rem, 10vh, 5.2rem));
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    pointer-events: none;
+    width: min(92vw, 520px);
+}
+
+.result-label {
+    font-family: var(--font-serif);
+    font-weight: 800;
+    font-size: clamp(1.9rem, 7vw, 3.2rem);
+    line-height: 1;
+    letter-spacing: 0.14em;
+    color: var(--text-primary);
+    text-shadow: 0 4px 28px rgba(0, 0, 0, 0.6);
+    transition: color 0.3s ease, text-shadow 0.3s ease;
+}
+
+.result-banner.is-heads .result-label {
+    color: #cffafe;
+    text-shadow: 0 0 32px rgba(34, 211, 238, 0.42);
+}
+
+.result-banner.is-tails .result-label {
+    color: #f3e8ff;
+    text-shadow: 0 0 32px rgba(192, 132, 252, 0.42);
+}
+
+.result-sub {
+    margin-top: 0.3rem;
+    font-family: var(--font-mono);
+    font-size: clamp(0.58rem, 1.6vw, 0.68rem);
+    letter-spacing: 0.2em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+}
+
+/* ---------- Bottom Floating Glass Dock ---------- */
+.hud-dock {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+}
+
+.glass-dock {
+    pointer-events: auto;
+    width: min(100%, 740px);
+    padding: 0.72rem 0.85rem;
+    border-radius: 1.25rem;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(28px);
+    -webkit-backdrop-filter: blur(28px);
+    box-shadow:
+        0 -4px 32px rgba(0, 0, 0, 0.35),
+        0 20px 60px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    display: flex;
+    flex-direction: column;
+    gap: 0.52rem;
+}
+
+/* Stats Grid — 3 columns: Heads | Center | Tails */
+.stats-grid {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.stat-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.18rem;
+}
+
+.stat-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+}
+
+.stat-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-family: var(--font-mono);
+    font-size: clamp(0.58rem, 1.5vw, 0.64rem);
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    color: var(--text-muted);
+}
+
+.dot-cyan,
+.dot-purple {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+.dot-cyan {
+    background: var(--cyan);
+    box-shadow: 0 0 7px var(--cyan);
+}
+
+.dot-purple {
+    background: var(--purple);
+    box-shadow: 0 0 7px var(--purple);
+}
+
+.stat-pct {
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+}
+
+.stat-num {
+    font-size: clamp(1.2rem, 3.8vw, 1.55rem);
+    font-weight: 800;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+}
+
+.stat-tails {
+    text-align: right;
+}
+
+.stat-track {
+    width: 100%;
+    height: 2px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    overflow: hidden;
+    margin-top: 0.08rem;
+}
+
+.stat-tails .stat-track {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.stat-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fill-cyan {
+    background: linear-gradient(90deg, rgba(34, 211, 238, 0.4), var(--cyan));
+}
+
+.fill-purple {
+    background: linear-gradient(90deg, var(--purple), rgba(192, 132, 252, 0.4));
+}
+
+/* Center Column: Points & Streak */
+.stat-center {
+    align-items: center;
+    text-align: center;
+    padding: 0 0.6rem;
+    border-left: 1px solid rgba(255, 255, 255, 0.07);
+    border-right: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.points-num {
+    font-family: var(--font-mono);
+    font-size: clamp(1.0rem, 3.2vw, 1.3rem);
+    font-weight: 700;
+    color: var(--gold);
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 16px rgba(246, 207, 101, 0.22);
+}
+
+.center-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: 0.05rem;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.streak-pill,
+.total-pill {
+    font-family: var(--font-mono);
+    font-size: clamp(0.52rem, 1.3vw, 0.58rem);
+    letter-spacing: 0.08em;
+    padding: 0.1rem 0.36rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: var(--text-dim);
+    white-space: nowrap;
+}
+
+.streak-pill[data-side="heads"] {
+    color: var(--cyan);
+    border-color: rgba(34, 211, 238, 0.35);
+    background: rgba(34, 211, 238, 0.07);
+}
+
+.streak-pill[data-side="tails"] {
+    color: var(--purple);
+    border-color: rgba(192, 132, 252, 0.35);
+    background: rgba(192, 132, 252, 0.07);
+}
+
+/* History Bar */
+.history-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.36rem 0.6rem;
+    border-radius: 0.7rem;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    min-height: 32px;
+}
+
+.history-label {
+    font-family: var(--font-mono);
+    font-size: 0.58rem;
+    letter-spacing: 0.14em;
+    color: var(--text-dim);
+    flex-shrink: 0;
+}
+
+.history-trail {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    flex: 1;
+    /* smooth momentum scroll on iOS */
+    -webkit-overflow-scrolling: touch;
+}
+
+.history-trail::-webkit-scrollbar {
+    display: none;
+}
+
+.history-empty {
+    font-size: 0.68rem;
+    color: var(--text-dim);
+    letter-spacing: 0.01em;
+}
+
+.history-pill {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    font-family: var(--font-mono);
+    font-size: 0.58rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border: 1px solid transparent;
+}
+
+.history-pill.heads {
+    color: #cffafe;
+    background: rgba(34, 211, 238, 0.14);
+    border-color: rgba(34, 211, 238, 0.35);
+}
+
+.history-pill.tails {
+    color: #f3e8ff;
+    background: rgba(192, 132, 252, 0.14);
+    border-color: rgba(192, 132, 252, 0.35);
+}
+
+.history-pill.is-latest {
+    transform: scale(1.12);
+    box-shadow: 0 0 10px rgba(255, 255, 255, 0.12);
+}
+
+/* Controls Row */
+.controls-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+}
+
+.call-selector {
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.action-buttons {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-shrink: 0;
+    margin-left: auto;
+}
+
+/* ---------- Flip CTA Button ---------- */
+.flip-cta {
+    position: relative;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+    padding: 0.6rem 1.3rem;
+    background: linear-gradient(135deg, rgba(34, 211, 238, 0.22), rgba(192, 132, 252, 0.24));
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: clamp(0.72rem, 2.2vw, 0.78rem);
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    cursor: pointer;
+    overflow: hidden;
+    transition: transform 0.18s ease, border-color 0.22s ease, box-shadow 0.22s ease, opacity 0.18s ease;
+    box-shadow:
+        0 0 22px rgba(34, 211, 238, 0.16),
+        0 6px 20px rgba(0, 0, 0, 0.32);
+    /* comfortable tap target */
+    min-height: 44px;
+}
+
+.flip-cta:hover:not(:disabled) {
+    transform: translateY(-1px);
+    border-color: rgba(255, 255, 255, 0.4);
+    box-shadow:
+        0 0 30px rgba(34, 211, 238, 0.28),
+        0 8px 24px rgba(0, 0, 0, 0.42);
+}
+
+.flip-cta:active:not(:disabled) {
+    transform: scale(0.96);
+    box-shadow: 0 0 14px rgba(34, 211, 238, 0.14);
+}
+
+.flip-cta:disabled {
+    opacity: 0.44;
+    cursor: not-allowed;
+}
+
+.flip-cta-inner {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.cta-icon {
+    width: 14px;
+    height: 14px;
+    pointer-events: none;
+}
+
+.kbd-chip {
+    font-family: var(--font-mono);
+    font-size: 0.57rem;
+    padding: 0.1rem 0.34rem;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: rgba(255, 255, 255, 0.72);
+    letter-spacing: 0.03em;
+    text-transform: none;
+}
+
+/* ---------- Reset CTA ---------- */
+.reset-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.6rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid var(--glass-border);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+    font-size: clamp(0.68rem, 2vw, 0.74rem);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.22s ease;
+    min-height: 44px;
+}
+
+.reset-cta svg {
+    width: 13px;
+    height: 13px;
+    pointer-events: none;
+}
+
+.reset-cta:hover {
+    color: var(--text-primary);
+    border-color: var(--glass-highlight);
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.reset-cta:active {
+    transform: scale(0.96);
+}
+
+/* Finish-specific pill: swatch-only on mobile, wider on desktop */
+.finish-pill .seg-btn {
+    min-width: 44px;
+    min-height: 36px;
+    padding: 0.34rem 0.75rem;
+}
+
+.finish-pill .seg-btn .seg-label {
+    /* visible at desktop width by default */
+}
+*:focus-visible {
+    outline: 2px solid var(--cyan);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
+/* ============================================================
+   RESPONSIVE BREAKPOINTS
+   ============================================================ */
+
+/* ---- Tablet / small desktop (681-900px) ---- */
+@media (max-width: 900px) {
+    .glass-dock {
+        padding: 0.65rem 0.75rem;
+        gap: 0.46rem;
+    }
+
+    .stats-grid {
+        gap: 0.55rem;
+    }
+}
+
+/* ---- Mobile (≤ 680px) — portrait phones ---- */
+@media (max-width: 680px) {
+
+    /* HUD Shell tighter padding */
+    .hud-shell {
+        padding-top: calc(0.55rem + var(--sat));
+        padding-right: calc(0.55rem + var(--sar));
+        padding-bottom: calc(0.5rem + var(--sab));
+        padding-left: calc(0.55rem + var(--sal));
+    }
+
+    /* Compact header */
+    .brand-meta {
+        display: none;
+    }
+
+    .brand-name {
+        font-size: 0.82rem;
+    }
+
+    /* Finish pills: show swatch + short label only */
+    .seg-label {
+        display: none;
+    }
+
+    /* Finish swatch buttons: wider to meet 44px tap target */
+    .seg-btn[data-finish] {
+        padding: 0.36rem 0.6rem;
+        min-height: 36px;
+        min-width: 44px;
+        justify-content: center;
+    }
+
+    /* Result banner smaller text */
+    .result-label {
+        font-size: clamp(1.6rem, 8vw, 2.3rem);
+    }
+
+    .result-sub {
+        font-size: 0.6rem;
+        letter-spacing: 0.14em;
+    }
+
+    /* Stats strip stays 3-col but tighter */
+    .stats-grid {
+        gap: 0.42rem;
+    }
+
+    .stat-num {
+        font-size: clamp(1.1rem, 5vw, 1.3rem);
+    }
+
+    .points-num {
+        font-size: clamp(0.9rem, 4vw, 1.1rem);
+    }
+
+    /* History trail compact */
+    .history-bar {
+        padding: 0.3rem 0.5rem;
+    }
+
+    .history-label {
+        font-size: 0.55rem;
+    }
+
+    .history-pill {
+        width: 18px;
+        height: 18px;
+        font-size: 0.54rem;
+    }
+
+    /* Controls: stack call selector over action buttons */
+    .controls-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.42rem;
+    }
+
+    .call-selector {
+        justify-content: center;
+        width: 100%;
+    }
+
+    /* Make call-selector buttons equal width */
+    .call-selector .seg-btn {
+        flex: 1;
+        justify-content: center;
+        font-size: 0.68rem;
+        min-height: 38px;
+    }
+
+    .action-buttons {
+        width: 100%;
+        margin-left: 0;
+        gap: 0.4rem;
+    }
+
+    .flip-cta {
+        flex: 1;
+        justify-content: center;
+        padding: 0.7rem 1rem;
+        font-size: 0.72rem;
+    }
+
+    .reset-cta {
+        padding: 0.7rem 0.85rem;
+        font-size: 0.68rem;
+    }
+
+    /* hide Space shortcut on mobile (no keyboard) */
+    .kbd-chip {
+        display: none;
+    }
+
+    /* Dock tighter */
+    .glass-dock {
+        padding: 0.6rem 0.65rem;
+        gap: 0.42rem;
+        border-radius: 1.1rem;
+    }
+}
+
+/* ---- Very small phones (≤ 390px) ---- */
+@media (max-width: 390px) {
+    .stat-num {
+        font-size: 1.0rem;
+    }
+
+    .points-num {
+        font-size: 0.88rem;
+    }
+
+    .stat-tag {
+        font-size: 0.55rem;
+    }
+
+    .center-meta {
+        gap: 0.25rem;
+    }
+
+    .streak-pill,
+    .total-pill {
+        font-size: 0.5rem;
+        padding: 0.08rem 0.28rem;
+    }
+}
+
+/* ---- Landscape phone (short viewport, wide) ---- */
+@media (max-height: 500px) and (orientation: landscape) {
+
+    .hud-shell {
+        padding-top: calc(0.4rem + var(--sat));
+        padding-bottom: calc(0.4rem + var(--sab));
+    }
+
+    /* Result banner pulls up less so coin has room */
+    .result-banner {
+        top: calc(var(--sat) + 2.8rem);
+    }
+
+    .result-label {
+        font-size: clamp(1.3rem, 5vw, 1.8rem);
+    }
+
+    .result-sub {
+        display: none;
+    }
+
+    /* Collapse stats into single row, no history */
+    .stats-grid {
+        gap: 0.4rem;
+    }
+
+    .history-bar {
+        display: none;
+    }
+
+    .stat-num {
+        font-size: 1.0rem;
+    }
+
+    .points-num {
+        font-size: 0.9rem;
+    }
+
+    .center-meta {
+        display: none;
+    }
+
+    .controls-row {
+        flex-direction: row;
+        flex-wrap: nowrap;
+    }
+
+    .call-selector .seg-btn {
+        min-height: 34px;
+        font-size: 0.62rem;
+        padding: 0.28rem 0.52rem;
+    }
+
+    .flip-cta,
+    .reset-cta {
+        min-height: 38px;
+    }
+
+    .glass-dock {
+        padding: 0.5rem 0.65rem;
+        gap: 0.36rem;
+    }
+}
+
+/* ---- Reduced motion ---- */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+    }
+}
